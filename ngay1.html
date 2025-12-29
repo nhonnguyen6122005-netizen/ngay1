@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Happy New Year</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  font-family:'Segoe UI',Tahoma,sans-serif;
+  height:100vh;overflow:hidden;color:#fff;
+  background:linear-gradient(180deg,#1b1026,#5b1c4d,#c45b2c)
+}
+.container{text-align:center;padding-top:60px}
+h1{font-size:60px}
+.subtitle{opacity:.9}
+
+#controls{
+  position:fixed;bottom:20px;left:20px;
+  background:rgba(0,0,0,.45);
+  padding:14px;border-radius:16px;
+  z-index:20
+}
+#controls input,#controls button{
+  width:200px;margin:6px 0;
+  padding:8px;border:none;border-radius:8px
+}
+
+.countdown{
+  position:fixed;bottom:30px;
+  width:100%;text-align:center;
+  font-size:22px;z-index:10
+}
+
+.avatar{
+  position:absolute;
+  width:80px;height:80px;
+  border-radius:18px;
+  overflow:hidden;
+  box-shadow:0 12px 35px rgba(0,0,0,.4);
+  cursor:pointer;
+}
+.avatar img{width:100%;height:100%;object-fit:cover}
+
+#letter{
+  position:fixed;top:50%;left:50%;
+  transform:translate(-50%,-50%) scale(0);
+  transition:.6s ease;
+  z-index:100;
+}
+#letter.show{transform:translate(-50%,-50%) scale(1)}
+
+.envelope{
+  width:320px;height:220px;
+  background:#b91c1c;
+  border-radius:18px;
+  position:relative;
+  overflow:hidden;
+}
+.flap{
+  position:absolute;top:0;left:0;
+  width:100%;height:50%;
+  background:#dc2626;
+  clip-path:polygon(0 0,100% 0,50% 100%);
+  transform-origin:top;
+  transition:.8s ease;
+}
+.paper{
+  position:absolute;left:5%;
+  bottom:-100%;
+  width:90%;height:85%;
+  background:#fff;color:#b91c1c;
+  border-radius:12px;
+  padding:16px;
+  transition:.8s ease .3s;
+  font-size:14px;
+}
+#letter.open .flap{transform:rotateX(-160deg)}
+#letter.open .paper{bottom:6%}
+
+canvas{
+  position:fixed;
+  top:0;left:0;
+  width:100%;height:100%;
+  pointer-events:none;
+  z-index:999;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="fx"></canvas>
+
+<div class="container">
+  <h1>Happy New Year</h1>
+  <div class="subtitle">Chúc chị năm mới an lành 🎆</div>
+</div>
+
+<div id="controls">
+  <button onclick="start()">▶ Start</button>
+  <button onclick="stop()">⏹ Stop</button>
+  <input type="number" id="sec" value="10" min="1">
+  <input type="file" id="imgInput" accept="image/*" multiple>
+</div>
+
+<div id="avatarContainer"></div>
+
+<div id="letter">
+  <div class="envelope">
+    <div class="flap"></div>
+    <div class="paper"></div>
+  </div>
+</div>
+
+<div class="countdown" id="cd">Chưa bắt đầu</div>
+
+<script>
+/* ===== THƯ ===== */
+const letters=[
+ '🌸 Chúc chị luôn mạnh khỏe, tinh thần lạc quan và tràn đầy năng lượng tích cực. Mong rằng mỗi ngày trôi qua với chị đều nhẹ nhàng, bình yên và có thật nhiều niềm vui nhỏ làm cuộc sống thêm ý nghĩa.',
+ '🎉 Năm mới, chúc chị luôn vững vàng, tự tin trước mọi thử thách. Dù công việc hay cuộc sống, chị vẫn luôn là phiên bản rực rỡ nhất của chính mình.',
+ '💖 Chúc chị một năm tràn đầy yêu thương, hạnh phúc bên gia đình và những người chị trân quý. Mong những khoảnh khắc giản dị nhất cũng đủ làm chị thấy an yên.',
+ '🌟 Chúc chị năm mới gặp nhiều may mắn, cơ hội mới và những bước tiến thật đẹp trên con đường mình chọn. Mọi cố gắng của chị đều được đền đáp xứng đáng.',
+ '💐 Chúc chị luôn khỏe mạnh, tinh thần thoải mái và trái tim luôn ấm áp. Dù cuộc sống có bận rộn đến đâu, chị vẫn luôn được yêu thương theo cách trọn vẹn nhất.',
+ '🎊 Năm mới đến, chúc chị đủ mạnh mẽ để vượt qua thử thách, đủ dịu dàng để tận hưởng hạnh phúc và đủ kiên nhẫn để theo đuổi những điều mình mong muốn.',
+ '✨ Chúc chị một năm mới nhiều niềm vui nhỏ, nhiều tiếng cười và thật nhiều khoảnh khắc đáng nhớ. Bình an ở trong lòng, hạnh phúc ở quanh mình.',
+ '❤️ Mong chị luôn cảm nhận được sự quan tâm, yêu thương từ những người xung quanh. Chúc chị một năm trọn vẹn, nhẹ nhàng và thật nhiều điều tốt đẹp.',
+ '✨ Luôn mỉm cười',
+ '❤️ 🌼 Chúc chị năm mới an nhiên, công việc thuận lợi, gia đình ấm êm và mỗi ngày trôi qua đều là một ngày đáng yêu.'
+];
+let finished=false,timer=null,target=0;
+let finalPositions=[];
+
+const wrap=document.getElementById('avatarContainer');
+const cd=document.getElementById('cd');
+const letter=document.getElementById('letter');
+const paper=document.querySelector('.paper');
+
+/* ===== COUNTDOWN ===== */
+function start(){
+  if(timer) return;
+  finished = false;
+
+  // 🎯 MỐC THỜI GIAN CỐ ĐỊNH: 00:00 01/01/2026 (giờ máy người xem)
+  const targetTime = new Date(2026, 0, 1, 0, 0, 0); 
+  // (tháng 0 = tháng 1)
+
+  target = targetTime.getTime();
+
+  timer = setInterval(()=>{
+    const d = target - Date.now();
+
+    if(d <= 0){
+      clearInterval(timer);
+      timer = null;
+      finished = true;
+
+      cd.innerText = '🎉 CHÚC MỪNG NĂM MỚI 2026 🎉';
+      finale();
+      startFireworks();
+      playMusic();
+      return;
+    }
+
+    // ⏳ HIỂN THỊ NGÀY : GIỜ : PHÚT : GIÂY
+    const days = Math.floor(d / (24 * 3600000));
+    const h = Math.floor((d % (24 * 3600000)) / 3600000);
+    const m = Math.floor((d % 3600000) / 60000);
+    const s = Math.floor((d % 60000) / 1000);
+
+    cd.innerText =
+      `Còn ${days} ngày ${h}h ${m}m ${s}s đến 00:00 01/01/2026`;
+  }, 1000);
+}
+/* ===== AVATAR ===== */
+imgInput.onchange=()=>{
+  wrap.innerHTML='';
+  finalPositions=[];
+  [...imgInput.files].slice(0,10).forEach((file,i)=>{
+    const r=new FileReader();
+    r.onload=e=>{
+      const d=document.createElement('div');
+      d.className='avatar';
+      d.innerHTML=`<img src="${e.target.result}">`;
+
+      let x=Math.random()*innerWidth*0.8;
+      let y=innerHeight+Math.random()*200;
+      let vy=-(0.8+Math.random());
+
+      setInterval(()=>{
+        if(!finished){
+          y+=vy;
+          if(y<-120) y=innerHeight+120;
+          d.style.left=x+'px';
+          d.style.top=y+'px';
+        }
+      },30);
+
+      d.onclick=()=>{
+        if(!finished) return;
+        openLetter(letters[i%letters.length]);
+      };
+
+      wrap.appendChild(d);
+    };
+    r.readAsDataURL(file);
+  });
+};
+
+/* ===== TỤ LẠI ===== */
+function finale(){
+  finalPositions=[];
+  const cols=5,gap=100;
+  const startX=(innerWidth-cols*gap)/2;
+  const startY=(innerHeight-2*gap)/2;
+
+  [...wrap.children].forEach((el,i)=>{
+    const x=startX+(i%cols)*gap;
+    const y=startY+Math.floor(i/cols)*gap;
+    finalPositions.push({el,x,y});
+    el.style.transition='all .6s ease';
+    el.style.left=x+'px';
+    el.style.top=y+'px';
+  });
+  gentleFloat();
+}
+
+function gentleFloat(){
+  setInterval(()=>{
+    if(!finished) return;
+    finalPositions.forEach(p=>{
+      p.x+=(Math.random()-0.5);
+      p.y+=(Math.random()-0.5);
+      p.el.style.left=p.x+'px';
+      p.el.style.top=p.y+'px';
+    });
+  },60);
+}
+
+/* ===== LETTER ===== */
+function openLetter(text){
+  paper.innerHTML=`<h3 style="text-align:center">💌 Thư Chúc Tết</h3><p>${text}</p>`;
+  letter.classList.add('show');
+  setTimeout(()=>letter.classList.add('open'),100);
+}
+letter.onclick=()=>{
+  letter.classList.remove('open');
+  setTimeout(()=>letter.classList.remove('show'),400);
+};
+
+/* ===== PHÁO HOA ===== */
+const canvas=document.getElementById('fx'),ctx=canvas.getContext('2d');
+let W,H,particles=[];
+function resize(){W=canvas.width=innerWidth;H=canvas.height=innerHeight}
+resize();onresize=resize;
+
+function boom(x,y,n){
+  for(let i=0;i<n;i++){
+    particles.push({
+      x,y,
+      vx:(Math.random()-0.5)*8,
+      vy:(Math.random()-0.5)*8,
+      a:1,
+      h:Math.random()*360
+    });
+  }
+}
+
+(function loop(){
+  ctx.clearRect(0,0,W,H);
+  particles.forEach(p=>{
+    p.x+=p.vx;p.y+=p.vy;p.vy+=0.05;p.a-=0.02;
+    ctx.fillStyle=`hsla(${p.h},100%,60%,${p.a})`;
+    ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fill();
+  });
+  particles=particles.filter(p=>p.a>0);
+  requestAnimationFrame(loop);
+})();
+
+function startFireworks(){
+  const shoot=setInterval(()=>{
+    boom(Math.random()*W,Math.random()*H*0.5,70);
+  },300);
+  setTimeout(()=>clearInterval(shoot),5000); // 🎆 5 GIÂY
+}
+/* ===== 🎵 NHẠC VUI 5 GIÂY ===== */
+function playMusic(){
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  const audioCtx = new AudioCtx();
+
+  const notes = [523,659,784,659,523,784,880,784];
+  let t = audioCtx.currentTime;
+
+  // 🔁 lặp giai điệu 5 lần ≈ 10 giây
+  for(let loop = 0; loop < 5; loop++){
+    notes.forEach(freq=>{
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+
+      gain.gain.setValueAtTime(0.18, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + 0.35);
+
+      t += 0.25;
+    });
+  }
+
+  // ⏹ đóng audio sau 10 giây
+  setTimeout(()=>audioCtx.close(), 10000);
+}/* ===== PHÍM H ===== */
+document.addEventListener('keydown',e=>{
+  if(e.key.toLowerCase()==='h')
+    controls.style.display=
+      controls.style.display==='none'?'block':'none';
+});
+
+</script>
+
+</body>
+</html>
